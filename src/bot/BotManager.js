@@ -86,7 +86,9 @@ class BotManager {
                 announceSongs: config.announce_songs === 1,
                 deleteBotMessages: config.delete_bot_messages === 1,
                 stayInChannel: config.stay_in_channel === 1,
-                djRoleId: config.dj_role_id
+                djRoleId: config.dj_role_id,
+                activityType: config.activity_type,
+                activityText: config.activity_text
             }, this.db, this.io);
 
             // Start the bot

@@ -329,7 +329,7 @@ class MusicBot {
             'COMPETING': ActivityType.Competing
         };
 
-        const type = activityTypes[this.config.activityType] || ActivityType.Listening;
+        const type = activityTypes[this.config.activityType] ?? ActivityType.Listening;
         const text = this.config.activityText || `${this.config.prefix}help`;
 
         this.client.user.setActivity(text, { type });
@@ -377,7 +377,7 @@ class MusicBot {
     updateConfig(updates) {
         Object.assign(this.config, updates);
         
-        if (updates.activityType || updates.activityText) {
+        if (updates.activityType !== undefined || updates.activityText !== undefined) {
             this.updateActivity();
         }
         

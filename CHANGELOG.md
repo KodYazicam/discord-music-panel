@@ -59,6 +59,9 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- Saved bot activity type and text are now applied when a bot starts, and
+  selecting `PLAYING` (`ActivityType.Playing`, `0`) no longer falls back to
+  `LISTENING`.
 - `!shuffle` / `/shuffle` and the panel's shuffle command now keep the
   currently playing track at the head of the queue and shuffle only the
   upcoming tracks. Previously the playing track was moved and left in the
