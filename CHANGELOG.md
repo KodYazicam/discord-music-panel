@@ -119,6 +119,13 @@ All notable changes to this project are documented here. The format follows
 
 ### Security
 
+- DJ Mode and the bot-level channel/role/user restrictions are now enforced on
+  both command paths through `src/bot/command-permissions.js`. A member without
+  the DJ role (or outside the restriction lists) is refused without executing
+  the command; administrators and the guild owner stay exempt from DJ Mode, and
+  saved changes apply without a restart. Previously the dashboard stored these
+  values but no command code read them, so `!skip` / `/stop` worked for every
+  member.
 - Production startup now refuses a placeholder or short `TOKEN_ENCRYPTION_KEY`
   before initializing the database. A deployment that copied the documented
   `.env` example kept storing Discord bot tokens under the public
@@ -128,7 +135,6 @@ All notable changes to this project are documented here. The format follows
   same bar as `JWT_SECRET`; when it is unset the validated `JWT_SECRET` is still
   used. `tests/token-encryption-key.test.js` covers the rejection and a real
   startup exit.
-
 - REST `authMiddleware` and the Socket.IO handshake now re-read the session user
   through `resolveSessionUser` (`src/utils/access.js`) instead of trusting the
   JWT claims. Deleting or demoting an account therefore takes effect
