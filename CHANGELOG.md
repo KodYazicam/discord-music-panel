@@ -59,6 +59,12 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- Moving a queue track no longer skips a track or replays the current one.
+  `tracks[0]` is the playing track, but `MusicQueue.moveTrack()` allowed that
+  track to move or an unplayed track to be inserted ahead of it, so the next
+  track end shifted the wrong entry. Moves that target the playing slot are now
+  rejected with a clear message; `!move`, `/move`, and `music:move` still
+  reorder the upcoming tracks.
 - `!np` / `!nowplaying` no longer throws `RangeError: Invalid count value: -1`
   when the wall-clock playback position reaches or passes the track duration.
   The progress marker is clamped to the last bar slot and the elapsed label is
