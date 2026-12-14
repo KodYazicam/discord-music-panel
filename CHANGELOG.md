@@ -65,6 +65,11 @@ All notable changes to this project are documented here. The format follows
   track end shifted the wrong entry. Moves that target the playing slot are now
   rejected with a clear message; `!move`, `/move`, and `music:move` still
   reorder the upcoming tracks.
+- `!np` / `!nowplaying` no longer throws `RangeError: Invalid count value: -1`
+  when the wall-clock playback position reaches or passes the track duration.
+  The progress marker is clamped to the last bar slot and the elapsed label is
+  capped at the duration, so a buffering or overlong stream shows a full bar
+  instead of the generic command error.
 - Saved bot activity type and text are now applied when a bot starts, and
   selecting `PLAYING` (`ActivityType.Playing`, `0`) no longer falls back to
   `LISTENING`.
