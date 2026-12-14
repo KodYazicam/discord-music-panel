@@ -153,7 +153,7 @@ Install **ffmpeg** and **yt-dlp** on the host (`pipx install yt-dlp`). Voice enc
 | `DATABASE_PATH` | SQLite database file location | `./data/database.sqlite` | No |
 | `FRONTEND_URL` | Frontend URL for CORS (used if `CORS_ORIGINS` is unset) | `http://localhost:3000` | No |
 | `CORS_ORIGINS` | Comma-separated allowed origins | `FRONTEND_URL` | No |
-| `TOKEN_ENCRYPTION_KEY` | AES-256 material for Discord bot tokens at rest | falls back to `JWT_SECRET` | **Yes** in production |
+| `TOKEN_ENCRYPTION_KEY` | AES-256 material for Discord bot tokens at rest. Production refuses the documented placeholder or a value shorter than 32 characters | falls back to `JWT_SECRET` | **Yes** in production |
 | `RATE_LIMIT_WINDOW_MS` | Auth rate-limit window | `900000` | No |
 | `RATE_LIMIT_MAX_REQUESTS` | Auth rate-limit max | `100` (auth routes cap at 30) | No |
 | `YTDLP_PATH` | yt-dlp binary | `yt-dlp` | No |
@@ -316,7 +316,7 @@ REST API endpoints.
 | GET | `/api/bots/:id/guilds` | Get bot's servers |
 | GET | `/api/bots/:id/guilds/:guildId/queue` | Get queue |
 | POST | `/api/bots/:id/guilds/:guildId/command` | Run play/pause/skip/… (`{ command, args }`) |
-| PATCH | `/api/auth/profile` | Update username/email |
+| PATCH | `/api/auth/profile` | Update username/email (username must be unique) |
 | POST | `/api/auth/password` | Change password |
 
 **Adding a new endpoint:**
@@ -874,7 +874,9 @@ All fields are optional; only the allowlisted keys above are accepted. `volume` 
 `totalGuilds`, `totalTracksPlayed`, `totalPlaytime` (seconds), `totalCommands`,
 `activeQueues` and a 7-day `daily` series. `GET /api/stats/recent-activity`
 returns the caller's ten latest command logs. Admins see every bot; other users
-only the bots they created.
+only the bots they created. The legacy `GET /api/stats` endpoint and the
+`stats:global` Socket.IO event return the same caller-scoped aggregate, never
+another operator's totals.
 
 ### Music
 
@@ -990,6 +992,20 @@ With prefix `!` (configurable):
 | `!jump <position>` | - | Jump to track |
 | `!move <from> <to>` | - | Move track |
 | `!help` | - | Show commands |
+
+### Command permissions (DJ Mode and restrictions)
+
+The Bot Settings page stores DJ Mode and channel/role/user restrictions with
+each bot. Both the prefix and slash command paths enforce them before a command
+runs, and a running bot picks up saved changes without a restart.
+
+- **DJ Mode**: when enabled, the commands listed in `djOnlyCommands` require
+  the configured DJ role. Administrators and the guild owner are exempt. If DJ
+  Mode is enabled without a DJ role, only administrators and the guild owner
+  can run those commands.
+- **Restrictions**: `blockedUsers` and `blockedChannels` always deny;
+  `allowedChannels` and `allowedRoles` deny anyone outside the list. A denied
+  command gets a short reply and is not counted in statistics.
 
 ---
 

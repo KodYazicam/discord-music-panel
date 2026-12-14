@@ -64,6 +64,15 @@ All notable changes to this project are documented here. The format follows
   The progress marker is clamped to the last bar slot and the elapsed label is
   capped at the duration, so a buffering or overlong stream shows a full bar
   instead of the generic command error.
+- Saved bot activity type and text are now applied when a bot starts, and
+  selecting `PLAYING` (`ActivityType.Playing`, `0`) no longer falls back to
+  `LISTENING`.
+- A failed track now advances the queue exactly once. `@discordjs/voice`
+  emits `error` and then transitions the player to Idle for the same resource,
+  and both listeners called `handleTrackEnd()`, so one stream failure skipped
+  the following track and started two overlapping `startPlayback()` runs. The
+  error listener now only logs the failure; the Idle transition performs the
+  single advance.
 - `!shuffle` / `/shuffle` and the panel's shuffle command now keep the
   currently playing track at the head of the queue and shuffle only the
   upcoming tracks. Previously the playing track was moved and left in the
@@ -81,6 +90,12 @@ All notable changes to this project are documented here. The format follows
   is created, instead of being replaced by the `100%` default. `/volume` and
   `!volume` with no argument also report `0%` for a muted queue. Only a missing
   volume falls back to `100`, matching the database default and the dashboard.
+- `PATCH /api/auth/profile` now rejects a username that another account
+  already owns (`400 Username already exists`) instead of writing a duplicate.
+  Login resolves accounts by the first row with a username, so an earlier
+  account could previously rename into a later account's username and lock
+  that user out with the correct password. Saving an unchanged username still
+  works. New `tests/profile-username.test.js` covers the collision and login.
 - `!skip` / `/skip` and the panel's `music:skip` event now advance the queue
   while single-track loop is enabled. Previously the Idle handler replayed the
   same track and only reported success, so a guild in loop mode could not skip
@@ -95,6 +110,11 @@ All notable changes to this project are documented here. The format follows
 - The dashboard and statistics pages read real, caller-scoped numbers from
   `GET /api/stats/overview` and `/stats/recent-activity`; no invented sample
   data, trend percentages, or fixed chart.
+- `GET /api/stats` and the `stats:global` Socket.IO event no longer return every
+  operator's aggregate. Both now use `collectScopedStats()`
+  (`src/api/scoped-stats.js`) over the bots the caller can read, so a normal
+  account only sees its own bot count, guilds, playtime and command totals;
+  admins still see the global aggregate.
 - The dashboard shell now declares `lang="en"` and an English meta description
   instead of Turkish, matching the English UI and fixing screen-reader and
   browser-translation heuristics.
@@ -112,9 +132,29 @@ All notable changes to this project are documented here. The format follows
   in `frontend/src/components/BrandIcons.jsx` with the same geometry, and
   `npm run icons:check` in the frontend CI job reports any icon name that the
   installed `lucide-react` does not export.
+- `/queue` no longer fails when a page of long track titles exceeds Discord's
+  1024-character embed field limit. Entries keep their links and shrink their
+  titles; a page that still cannot fit ends with a visible "and N more tracks"
+  marker, and a single oversized entry is truncated as plain text.
 
 ### Security
 
+- DJ Mode and the bot-level channel/role/user restrictions are now enforced on
+  both command paths through `src/bot/command-permissions.js`. A member without
+  the DJ role (or outside the restriction lists) is refused without executing
+  the command; administrators and the guild owner stay exempt from DJ Mode, and
+  saved changes apply without a restart. Previously the dashboard stored these
+  values but no command code read them, so `!skip` / `/stop` worked for every
+  member.
+- Production startup now refuses a placeholder or short `TOKEN_ENCRYPTION_KEY`
+  before initializing the database. A deployment that copied the documented
+  `.env` example kept storing Discord bot tokens under the public
+  `change-this-token-encryption-key` value while only `JWT_SECRET` was checked,
+  so the ciphertext could be decrypted by anyone with the repository. The
+  configured key must now be non-placeholder and at least 32 characters, the
+  same bar as `JWT_SECRET`; when it is unset the validated `JWT_SECRET` is still
+  used. `tests/token-encryption-key.test.js` covers the rejection and a real
+  startup exit.
 - REST `authMiddleware` and the Socket.IO handshake now re-read the session user
   through `resolveSessionUser` (`src/utils/access.js`) instead of trusting the
   JWT claims. Deleting or demoting an account therefore takes effect
