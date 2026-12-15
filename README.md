@@ -1,7 +1,7 @@
 # 🎵 Discord Music Bot Management Panel
 
 ![License](https://img.shields.io/badge/license-MIT-blue.svg)
-![Node](https://img.shields.io/badge/node-18%2B-green.svg)
+![Node](https://img.shields.io/badge/node-22.12%2B-green.svg)
 ![Discord.js](https://img.shields.io/badge/discord.js-v14-blurple.svg)
 ![Author](https://img.shields.io/badge/Author-KodYazicam-purple.svg)
 
@@ -65,7 +65,7 @@ browsers, and search engines should treat the page as English, not Turkish.
 
 ## 📦 Requirements
 
-- Node.js 18.0+
+- Node.js 22.12+
 - npm 9.0+
 - Discord Bot Token(s)
 - **ffmpeg** on `PATH` (voice decode)

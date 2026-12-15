@@ -17,6 +17,13 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: npm test
 
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker build -t discord-music-panel:ci .
+
   frontend:
     runs-on: ubuntu-latest
     defaults:
