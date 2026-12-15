@@ -607,6 +607,7 @@ class MusicBot {
         }
 
         // Search and add track
+        const addedTracks = [];
         try {
             const tracks = await queue.search(query);
             
@@ -617,6 +618,7 @@ class MusicBot {
             // Add tracks to queue
             for (const track of tracks) {
                 queue.addTrack(track);
+                addedTracks.push(track);
             }
 
             // Join voice channel if not already connected
@@ -644,6 +646,20 @@ class MusicBot {
                 tracks
             };
         } catch (error) {
+            // A failed /play must not leave the tracks it already added in the
+            // queue: without this, retrying the same query duplicates them and
+            // a failed join leaves them queued with no connection.
+            for (const track of addedTracks.reverse()) {
+                const index = queue.tracks.lastIndexOf(track);
+                if (index !== -1) queue.removeTrack(index);
+            }
+            if (addedTracks.length > 0) {
+                this.emitToGuild(guildId, ['queue:update', 'music:queueUpdate'], {
+                    botId: this.config.id,
+                    guildId,
+                    queue: this.getQueue(guildId)
+                });
+            }
             this.logger.error('Error playing track:', error);
             return { success: false, message: error.message };
         }
