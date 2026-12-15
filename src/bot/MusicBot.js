@@ -796,9 +796,23 @@ class MusicBot {
         const track = queue.getCurrentTrack();
         if (!track) return;
 
+        // Snapshot the queue state so a /stop (or a disconnect) that runs while
+        // the resource is loading cannot be undone when the load resolves.
+        const generation = queue.playbackGeneration;
+
         try {
             // Create audio resource
             const resource = await queue.createResource(track);
+
+            // The player is still Idle while loading, so stop() emits no Idle
+            // event; without this check the pending load would start playing
+            // after the user already stopped it.
+            if (this.queues.get(guildId) !== queue || queue.playbackGeneration !== generation) {
+                if (queue.currentResource === resource && queue.currentProcess && !queue.currentProcess.killed) {
+                    queue.currentProcess.kill('SIGKILL');
+                }
+                return;
+            }
             
             // Set volume
             resource.volume?.setVolume(queue.volume / 100);
