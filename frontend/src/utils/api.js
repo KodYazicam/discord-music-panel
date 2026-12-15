@@ -55,4 +55,35 @@ api.interceptors.response.use(
   }
 )
 
+// Playlist endpoints
+export const listPlaylists = async () => {
+  const response = await api.get('/playlists')
+  return response.data?.playlists || []
+}
+
+export const createPlaylist = async (playlist) => {
+  const response = await api.post('/playlists', playlist)
+  return response.data
+}
+
+export const getPlaylist = async (id) => {
+  const response = await api.get(`/playlists/${id}`)
+  return response.data
+}
+
+export const deletePlaylist = async (id) => {
+  const response = await api.delete(`/playlists/${id}`)
+  return response.data
+}
+
+export const addPlaylistTrack = async (id, track) => {
+  const response = await api.post(`/playlists/${id}/tracks`, track)
+  return response.data
+}
+
+export const removePlaylistTrack = async (id, trackId) => {
+  const response = await api.delete(`/playlists/${id}/tracks/${trackId}`)
+  return response.data
+}
+
 export default api
