@@ -137,16 +137,22 @@ class MusicBot {
                 return message.reply(permission.message);
             }
 
+            // Cooldowns are keyed by the canonical command name so every alias
+            // of a command shares one cooldown.
+            const cooldownName = command.name || commandName;
+
             // Check cooldown
-            if (this.isOnCooldown(message.author.id, commandName)) {
-                const remaining = this.getCooldownRemaining(message.author.id, commandName);
-                return message.reply(`Please wait ${remaining.toFixed(1)} seconds before using \`${commandName}\` again.`);
+            if (this.isOnCooldown(message.author.id, cooldownName)) {
+                const remaining = this.getCooldownRemaining(message.author.id, cooldownName);
+                return message.reply(`Please wait ${remaining.toFixed(1)} seconds before using \`${cooldownName}\` again.`);
             }
 
             // Execute command
             try {
+                // Start the cooldown before execution so a slow command cannot
+                // be launched twice while it is still running.
+                this.setCooldown(message.author.id, cooldownName, command.cooldown || 3);
                 await command.execute(message, args, this);
-                this.setCooldown(message.author.id, commandName, command.cooldown || 3);
                 this.stats.commandsExecuted++;
                 
                 // Log command
