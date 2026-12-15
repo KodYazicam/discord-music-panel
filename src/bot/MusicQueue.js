@@ -35,6 +35,9 @@ class MusicQueue {
         // Timing
         this.startTime = null;
         this.pauseTime = null;
+        // Seconds already skipped inside the current stream. getPosition()
+        // adds it so a seeked track reports the position it started at.
+        this.positionOffset = 0;
         
         // Resource reference for volume control
         this.currentResource = null;
@@ -79,12 +82,12 @@ class MusicQueue {
     /**
      * Create audio resource from track
      */
-    async createResource(track) {
+    async createResource(track, startSeconds = 0) {
         try {
             if (this.currentProcess && !this.currentProcess.killed) {
                 this.currentProcess.kill('SIGKILL');
             }
-            const child = ytdlp.stream(track.url);
+            const child = ytdlp.stream(track.url, startSeconds);
             this.currentProcess = child;
             const resource = createAudioResource(child.stdout, {
                 inputType: StreamType.Arbitrary,
@@ -265,6 +268,7 @@ class MusicQueue {
         this.isPaused = false;
         this.startTime = null;
         this.pauseTime = null;
+        this.positionOffset = 0;
     }
 
     /**
@@ -287,10 +291,10 @@ class MusicQueue {
         }
         
         if (this.isPaused && this.pauseTime) {
-            return Math.floor((this.pauseTime - this.startTime) / 1000);
+            return this.positionOffset + Math.floor((this.pauseTime - this.startTime) / 1000);
         }
         
-        return Math.floor((Date.now() - this.startTime) / 1000);
+        return this.positionOffset + Math.floor((Date.now() - this.startTime) / 1000);
     }
 
     /**

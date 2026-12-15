@@ -234,7 +234,7 @@ async function resolveQuery(query, limit = 1) {
     return entries.map(formatEntry).filter(Boolean).slice(0, Math.max(limit, 1));
 }
 
-function stream(url) {
+function stream(url, startSeconds = 0) {
     assertAllowedQuery(url);
     const args = [
         '-f', 'bestaudio[ext=webm]/bestaudio/best',
@@ -242,9 +242,16 @@ function stream(url) {
         '--no-warnings',
         '--no-playlist',
         ...cookieArgs(),
-        '--',
-        url
     ];
+    // Seeking restarts the stream at an offset. yt-dlp downloads sections
+    // through ffmpeg, which seeks with -ss before the input; the default HTTP
+    // downloader refuses partial downloads. ffmpeg is already required for
+    // voice decoding.
+    const start = Math.floor(Number(startSeconds));
+    if (Number.isFinite(start) && start > 0) {
+        args.push('--downloader', 'ffmpeg', '--download-sections', `*${start}-inf`);
+    }
+    args.push('--', url);
     const child = spawn(bin(), args, { stdio: ['ignore', 'pipe', 'pipe'] });
     child.stderr.on('data', () => {});
     return child;
