@@ -59,6 +59,11 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- The documented and deployed Node versions now match the locked dependency
+  graph. `package.json` and the lockfile root declare `>=22.12.0`, both
+  Dockerfile stages use `node:22-bookworm-slim`, and the README badge and
+  requirements say Node 22.12+. `tests/node-version.test.js` fails when the
+  manifest, lockfile, Dockerfile, README, and CI node-version disagree.
 - Moving a queue track no longer skips a track or replays the current one.
   `tracks[0]` is the playing track, but `MusicQueue.moveTrack()` allowed that
   track to move or an unplayed track to be inserted ahead of it, so the next
