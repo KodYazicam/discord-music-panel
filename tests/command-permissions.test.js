@@ -108,6 +108,9 @@ test('DJ Mode allows the DJ role on both command paths', async t => {
     const dj = createMember('user-1', ['dj-role-1']);
 
     bot.client.emit(Events.MessageCreate, createMessage(dj).value);
+    // Text and slash invocations share the per-user cooldown of a command; this
+    // test is about permissions, so clear it before exercising the second path.
+    bot.cooldowns.clear();
     bot.client.emit(Events.InteractionCreate, createInteraction(dj).value);
     await flush();
 
