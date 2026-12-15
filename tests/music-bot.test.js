@@ -405,6 +405,34 @@ test('stopPlayback stops the player, clears the queue, and emits stop', (t) => {
     assert.equal(stopped.payload.botId, 'bot-1');
 });
 
+test('stop during a loading track prevents playback from starting', async (t) => {
+    const { bot, io, guildId, attachQueue, attachPlayer, attachConnection } = createHarness(t);
+    const queue = attachQueue([makeTrack(1)]);
+    const player = attachPlayer();
+    attachConnection();
+
+    const resource = createResource();
+    let release;
+    queue.createResource = () => new Promise(resolve => {
+        release = () => resolve(resource);
+    });
+
+    const playback = bot.startPlayback(guildId);
+    await flush();
+
+    // The player is still Idle while the resource loads, so this stop() emits
+    // no Idle event - the pending playback must check the queue itself.
+    assert.deepEqual(bot.stopPlayback(guildId), { success: true, message: 'Stopped' });
+
+    release();
+    await playback;
+
+    assert.deepEqual(player.calls.play, [], 'the pending load must not start playback after /stop');
+    assert.equal(queue.isPlaying, false);
+    assert.deepEqual(queue.tracks, []);
+    assert.equal(io.emitted.some(event => event.name === 'music:trackStart'), false);
+});
+
 test('play adds tracks to an existing queue and emits a queue update', async (t) => {
     const { bot, io, guildId, attachQueue, attachPlayer, attachConnection, attachGuild } = createHarness(t);
     const { voiceChannel } = attachGuild();

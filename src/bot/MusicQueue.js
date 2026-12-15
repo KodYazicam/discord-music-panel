@@ -39,6 +39,11 @@ class MusicQueue {
         // Resource reference for volume control
         this.currentResource = null;
         this.currentProcess = null;
+
+        // Bumped whenever the queue is cleared; a pending startPlayback()
+        // compares it after loading a resource so it cannot resurrect a
+        // stopped queue.
+        this.playbackGeneration = 0;
     }
 
     /**
@@ -252,6 +257,7 @@ class MusicQueue {
      * Clear the queue
      */
     clear() {
+        this.playbackGeneration++;
         this.tracks = [];
         this.currentTrack = null;
         this.currentIndex = -1;
