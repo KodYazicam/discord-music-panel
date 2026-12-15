@@ -487,6 +487,11 @@ function setupRoutes(app) {
             if (access.error) return res.status(access.status).json({ success: false, error: access.error });
             const botManager = req.app.get('botManager');
             const result = await botManager.updateBot(req.params.id, req.body);
+            // The dashboard replaces its cached bot with this response; without
+            // the sanitized bot it would store undefined and crash the lists.
+            if (result.success) {
+                result.bot = botManager.getBot(req.params.id);
+            }
             res.json(result);
         } catch (error) {
             logger.error('Error updating bot:', error);
