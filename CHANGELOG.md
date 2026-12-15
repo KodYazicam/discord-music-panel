@@ -59,6 +59,12 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- `/seek` and `!seek` now restart the current track at the requested offset
+  instead of always returning "Seeking not yet implemented". The stream is
+  reopened with yt-dlp's `--download-sections *<seconds>-inf`, the queue's
+  playback clock is rebased so the progress bar shows the new position, and
+  the Idle handler replays the current track rather than advancing. Positions
+  past the track duration and invalid offsets are rejected.
 - The documented and deployed Node versions now match the locked dependency
   graph. `package.json` and the lockfile root declare `>=22.12.0`, both
   Dockerfile stages use `node:22-bookworm-slim`, and the README badge and
