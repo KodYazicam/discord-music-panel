@@ -476,6 +476,47 @@ test('play returns a failure result when the search throws', async (t) => {
     assert.equal(result.message, 'search exploded');
 });
 
+test('play rolls back the tracks it added when the queue overflows', async (t) => {
+    const { bot, io, guildId, attachQueue, attachGuild } = createHarness(t);
+    const { voiceChannel } = attachGuild();
+    const existing = makeTrack(1);
+    const queue = attachQueue([existing]);
+    queue.maxQueueSize = 2;
+    queue.search = async () => [makeTrack(2), makeTrack(3)];
+    bot.joinVoice = async () => {
+        throw new Error('joinVoice must not run when the queue is already full');
+    };
+
+    const result = await bot.play(guildId, 'query', voiceChannel.id);
+
+    assert.equal(result.success, false);
+    assert.match(result.message, /Queue is full/);
+    // The first added track must be removed again; only the pre-existing one stays.
+    assert.deepEqual(queue.tracks, [existing]);
+
+    const update = io.emitted.find(event =>
+        event.name === 'music:queueUpdate' && Array.isArray(event.payload.queue?.tracks)
+    );
+    assert.ok(update);
+    assert.deepEqual(update.payload.queue.tracks, [existing]);
+});
+
+test('play rolls back added tracks when joining the voice channel fails', async (t) => {
+    const { bot, guildId, attachQueue, attachGuild } = createHarness(t);
+    const { voiceChannel } = attachGuild();
+    const queue = attachQueue([]);
+    queue.search = async () => [makeTrack(1), makeTrack(2)];
+    bot.joinVoice = async () => {
+        throw new Error('Missing Connect permission');
+    };
+
+    const result = await bot.play(guildId, 'query', voiceChannel.id);
+
+    assert.equal(result.success, false);
+    assert.equal(result.message, 'Missing Connect permission');
+    assert.deepEqual(queue.tracks, []);
+});
+
 test('executeCommand routes known commands and rejects unknown ones', async (t) => {
     const { bot, guildId, attachQueue, attachPlayer, attachGuild } = createHarness(t);
     attachGuild();
