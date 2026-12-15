@@ -6,7 +6,7 @@ const { EmbedBuilder } = require('discord.js');
 
 module.exports = {
     name: 'jump',
-    aliases: ['goto', 'atla', 'git'],
+    aliases: ['goto', 'git'],
     description: 'Jump to a specific track in the queue',
     usage: '<track number>',
     cooldown: 2,

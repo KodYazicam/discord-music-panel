@@ -7,7 +7,7 @@ const { parseTimeToSeconds, formatTime } = require('../../../utils/time');
 
 module.exports = {
     name: 'seek',
-    aliases: ['git', 'zaman'],
+    aliases: ['zaman'],
     description: 'Seek to a position in the current track',
     usage: '<time>',
     examples: ['seek 1:30', 'seek 90'],
