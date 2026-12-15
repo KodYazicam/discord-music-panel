@@ -61,6 +61,18 @@ class BotManager {
             if (existingBot.isConnected()) {
                 return { success: false, message: 'Bot is already running' };
             }
+
+            // The entry is not connected but may still hold a logged-in client
+            // (e.g. discord.js reconnecting after a gateway disconnect). Dispose
+            // it before replacing the entry, otherwise the old client can
+            // reconnect and run alongside the new one with the same token.
+            this.bots.delete(botId);
+            try {
+                await existingBot.stop();
+            } catch (error) {
+                // A stale client that fails to stop must not block a restart.
+                logger.warn(`Failed to stop stale bot instance ${botId}: ${error.message}`);
+            }
         }
 
         // Get bot config from database
