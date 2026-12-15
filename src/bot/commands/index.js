@@ -46,6 +46,32 @@ const jumpSlash = require('./slash/jump');
 const logger = new Logger('CommandLoader');
 
 /**
+ * Register commands, rejecting duplicate names or aliases.
+ *
+ * Text-command lookup falls back to the first command whose aliases include
+ * the typed name, so a duplicate would silently shadow a command instead of
+ * failing loudly.
+ */
+function registerCommands(commands, commandList) {
+    const owners = new Map();
+
+    for (const command of commandList) {
+        for (const name of [command.name, ...(command.aliases || [])]) {
+            const owner = owners.get(name);
+            if (owner) {
+                throw new Error(`Duplicate command name or alias "${name}" declared by "${owner}" and "${command.name}"`);
+            }
+            owners.set(name, command.name);
+        }
+
+        commands.set(command.name, command);
+        logger.debug(`Loaded text command: ${command.name}`);
+    }
+
+    return commands;
+}
+
+/**
  * Load text commands
  */
 function loadCommands() {
@@ -73,10 +99,7 @@ function loadCommands() {
         lyricsCommand
     ];
 
-    for (const command of textCommands) {
-        commands.set(command.name, command);
-        logger.debug(`Loaded text command: ${command.name}`);
-    }
+    registerCommands(commands, textCommands);
 
     logger.info(`Loaded ${commands.size} text commands`);
     return commands;
@@ -115,4 +138,4 @@ function loadSlashCommands() {
     return commands;
 }
 
-module.exports = { loadCommands, loadSlashCommands };
+module.exports = { loadCommands, loadSlashCommands, registerCommands };
