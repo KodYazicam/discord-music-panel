@@ -213,7 +213,11 @@ class BotManager {
             if (updates.djRoleId !== undefined) dbUpdates.dj_role_id = updates.djRoleId;
             if (updates.activityType !== undefined) dbUpdates.activity_type = updates.activityType;
             if (updates.activityText !== undefined) dbUpdates.activity_text = updates.activityText;
-            if (updates.token !== undefined) dbUpdates.token = updates.token;
+            // The dashboard cannot pre-fill the token (it is never returned), so an
+            // empty field means "keep the stored token", not "erase it".
+            if (updates.token !== undefined && String(updates.token).trim() !== '') {
+                dbUpdates.token = updates.token;
+            }
             if (updates.settings !== undefined) {
                 const extra = { ...updates.settings };
                 delete extra.token;

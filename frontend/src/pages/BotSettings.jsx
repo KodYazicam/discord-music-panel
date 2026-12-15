@@ -114,14 +114,19 @@ function BotSettings() {
   const handleSave = async () => {
     setSaveError('')
     setSaveSuccess(false)
-    
-    const result = await updateBot(botId, {
+
+    // The API never returns the stored token, so an empty field means "keep
+    // it": only send a token when the user actually typed a new one.
+    const { token, ...settingsWithoutToken } = settings
+    const payload = {
       name: settings.name,
-      token: settings.token,
       prefix: settings.prefix,
       prefixType: settings.prefixType,
-      settings: settings
-    })
+      settings: settingsWithoutToken
+    }
+    if (token.trim()) payload.token = token.trim()
+
+    const result = await updateBot(botId, payload)
     
     if (result.success) {
       setSaveSuccess(true)
@@ -266,7 +271,7 @@ function BotSettings() {
                       value={settings.token}
                       onChange={(e) => setSettings({ ...settings, token: e.target.value })}
                       className="input pr-10"
-                      placeholder="Discord bot token"
+                      placeholder="Discord bot token (leave blank to keep the current one)"
                     />
                     <button
                       type="button"
