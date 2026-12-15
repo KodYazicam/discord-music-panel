@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useParams, Link } from 'react-router-dom'
 import { useMusicStore, selectQueue } from '../stores/musicStore.js'
 import { useBotStore } from '../stores/botStore'
+import { useMusicRoom } from '../hooks/useMusicRoom'
 import {
   ArrowLeft,
   Play,
@@ -44,6 +45,9 @@ function MusicControl() {
   const [isAdding, setIsAdding] = useState(false)
   const [actionError, setActionError] = useState('')
   const [localVolume, setLocalVolume] = useState(100)
+
+  // Live queue/playback updates are emitted only to this guild room.
+  useMusicRoom(botId, guildId)
 
   useEffect(() => {
     fetchBot(botId)

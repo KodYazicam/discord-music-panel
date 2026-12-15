@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useParams, Link } from 'react-router-dom'
 import { useBotStore } from '../stores/botStore'
 import { useMusicStore, selectQueue } from '../stores/musicStore.js'
+import { useMusicRoom } from '../hooks/useMusicRoom'
 import api from '../utils/api'
 import {
   AlertTriangle,
@@ -36,6 +37,9 @@ function GuildDetail() {
   const [saveError, setSaveError] = useState('')
   const [isSaving, setIsSaving] = useState(false)
   const [isLoading, setIsLoading] = useState(true)
+
+  // Live music updates for this guild arrive only in its Socket.IO room.
+  useMusicRoom(botId, guildId)
 
   useEffect(() => {
     loadData()

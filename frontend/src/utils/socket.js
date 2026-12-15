@@ -5,6 +5,11 @@ import { useMusicStore } from '../stores/musicStore'
 
 let socket = null
 
+// Guild music rooms the app currently wants to receive updates from, with a
+// reference count per room so navigating between two music pages does not
+// leave the room when the first page unmounts.
+const musicRooms = new Map()
+
 export const initSocket = () => {
   if (socket) return socket
 
@@ -20,6 +25,10 @@ export const initSocket = () => {
   // Connection events
   socket.on('connect', () => {
     console.log('Socket connected:', socket.id)
+    // Server-side rooms are bound to the connection: re-join after a reconnect.
+    for (const { botId, guildId } of musicRooms.values()) {
+      socket.emit('join:music', { botId, guildId })
+    }
   })
 
   socket.on('disconnect', (reason) => {
@@ -112,13 +121,31 @@ export const disconnectSocket = () => {
 
 // Join a music room for real-time updates
 export const joinMusicRoom = (botId, guildId) => {
-  if (socket) {
-    socket.emit('join:music', { botId, guildId })
+  if (!botId || !guildId) return
+  const key = `${botId}:${guildId}`
+  const existing = musicRooms.get(key)
+  if (existing) {
+    existing.count += 1
+    return
   }
+
+  musicRooms.set(key, { botId, guildId, count: 1 })
+  // Pages mount before the dashboard layout runs initSocket(), so make sure
+  // the socket exists before emitting.
+  const active = socket || initSocket()
+  active.emit('join:music', { botId, guildId })
 }
 
 // Leave a music room
 export const leaveMusicRoom = (botId, guildId) => {
+  const key = `${botId}:${guildId}`
+  const existing = musicRooms.get(key)
+  if (!existing) return
+
+  existing.count -= 1
+  if (existing.count > 0) return
+
+  musicRooms.delete(key)
   if (socket) {
     socket.emit('leave:music', { botId, guildId })
   }
