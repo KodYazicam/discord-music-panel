@@ -303,6 +303,116 @@ test('pause and resume report failure when nothing is playing', (t) => {
     assert.equal(bot.resume(guildId).success, false);
 });
 
+test('seek restarts the current track at the offset without advancing', async (t) => {
+    const { bot, guildId, attachQueue, attachPlayer, attachConnection } = createHarness(t);
+    const track = makeTrack(1);
+    const queue = attachQueue([track]);
+    const player = attachPlayer();
+    attachConnection();
+    const offsets = [];
+    queue.createResource = async (loaded, offset = 0) => {
+        offsets.push(offset);
+        return createResource();
+    };
+
+    await bot.startPlayback(guildId);
+    assert.deepEqual(bot.seek(guildId, 30), { success: true, message: 'Seeking to 30s' });
+    assert.equal(player.calls.stop, 1);
+
+    // AudioPlayer.stop() emits Idle; replay the transition the real player makes.
+    bot.handleTrackEnd(guildId);
+    await flush();
+
+    assert.equal(queue.currentTrack, track);
+    assert.deepEqual(queue.tracks, [track]);
+    assert.deepEqual(offsets, [0, 30]);
+    assert.equal(queue.positionOffset, 30);
+    assert.equal(player.calls.play.length, 2);
+    assert.ok(queue.getPosition() >= 30);
+});
+
+test('seek rejects an idle queue, invalid positions, and positions past the end', async (t) => {
+    const { bot, guildId, attachQueue, attachPlayer, attachConnection } = createHarness(t);
+    assert.equal(bot.seek(guildId, 10).success, false);
+
+    const queue = attachQueue([makeTrack(1)]);
+    const player = attachPlayer();
+    attachConnection();
+    queue.createResource = async () => createResource();
+    await bot.startPlayback(guildId);
+
+    for (const value of [-1, 'abc', 60, 90]) {
+        const result = bot.seek(guildId, value);
+        assert.equal(result.success, false, `expected ${value} to be rejected`);
+    }
+    assert.equal(player.calls.stop, 0);
+});
+
+test('seek on a paused track keeps it paused', async (t) => {
+    const { bot, guildId, attachQueue, attachPlayer, attachConnection } = createHarness(t);
+    const queue = attachQueue([makeTrack(1)]);
+    const player = attachPlayer();
+    attachConnection();
+    queue.createResource = async () => createResource();
+
+    await bot.startPlayback(guildId);
+    bot.pause(guildId);
+    assert.equal(bot.seek(guildId, 10).success, true);
+
+    bot.handleTrackEnd(guildId);
+    await flush();
+
+    assert.equal(queue.isPlaying, true);
+    assert.equal(queue.isPaused, true);
+    // Once from pause(), once after the seeked stream restarts.
+    assert.equal(player.calls.pause, 2);
+});
+
+test('seek is consumed once and does not offset the next track', async (t) => {
+    const { bot, guildId, attachQueue, attachPlayer, attachConnection } = createHarness(t);
+    const first = makeTrack(1);
+    const second = makeTrack(2);
+    const queue = attachQueue([first, second]);
+    attachPlayer();
+    attachConnection();
+    const offsets = [];
+    queue.createResource = async (loaded, offset = 0) => {
+        offsets.push(offset);
+        return createResource();
+    };
+
+    await bot.startPlayback(guildId);
+    bot.seek(guildId, 20);
+    bot.handleTrackEnd(guildId);
+    await flush();
+
+    // The seeked track ends normally; the next one starts from zero.
+    bot.handleTrackEnd(guildId);
+    await flush();
+
+    assert.deepEqual(offsets, [0, 20, 0]);
+    assert.equal(queue.currentTrack, second);
+});
+
+test('skip during a pending seek advances instead of replaying', async (t) => {
+    const { bot, guildId, attachQueue, attachPlayer, attachConnection } = createHarness(t);
+    const first = makeTrack(1);
+    const second = makeTrack(2);
+    const queue = attachQueue([first, second]);
+    attachPlayer();
+    attachConnection();
+    queue.createResource = async () => createResource();
+
+    await bot.startPlayback(guildId);
+    bot.seek(guildId, 10);
+    bot.skip(guildId);
+    bot.handleTrackEnd(guildId);
+    await flush();
+
+    assert.equal(queue.currentTrack, second);
+    assert.deepEqual(queue.tracks, [second]);
+});
+
 test('skip stops the player without clearing the queue', (t) => {
     const { bot, guildId, attachQueue, attachPlayer } = createHarness(t);
     const track = makeTrack(1);

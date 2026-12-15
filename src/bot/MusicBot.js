@@ -67,6 +67,9 @@ class MusicBot {
         // Manual skips: consume the next Idle transition without replaying a
         // single-track loop. Natural track ends are unaffected.
         this.forceAdvance = new Set();
+        // Pending seek per guild: { position, paused }. Consumed by the
+        // startPlayback() that follows the restart.
+        this.seekRequests = new Map();
 
         // Statistics
         this.stats = {
@@ -277,6 +280,7 @@ class MusicBot {
             this.queues.delete(guild.id);
             this.players.delete(guild.id);
             this.connections.delete(guild.id);
+            this.seekRequests.delete(guild.id);
             
             this.io?.emit('bot:guildLeave', {
                 botId: this.config.id,
@@ -330,6 +334,7 @@ class MusicBot {
         this.connections.clear();
         this.skipAdvance.clear();
         this.forceAdvance.clear();
+        this.seekRequests.clear();
         
         // Destroy client
         this.client.destroy();
@@ -715,6 +720,7 @@ class MusicBot {
      */
     leaveVoice(guildId) {
         this.forceAdvance.delete(guildId);
+        this.seekRequests.delete(guildId);
         const connection = this.connections.get(guildId);
         if (connection) {
             connection.destroy();
@@ -743,6 +749,7 @@ class MusicBot {
      */
     handleBotDisconnect(guildId) {
         this.forceAdvance.delete(guildId);
+        this.seekRequests.delete(guildId);
         this.connections.delete(guildId);
         this.players.delete(guildId);
         
@@ -777,6 +784,12 @@ class MusicBot {
      * Start playback
      */
     async startPlayback(guildId, textChannel = null) {
+        // Consume a pending seek before any early return, so a stopped guild
+        // cannot apply an old offset to the next track it plays.
+        const seek = this.seekRequests.get(guildId);
+        this.seekRequests.delete(guildId);
+        const startAt = seek?.position ?? 0;
+
         const queue = this.queues.get(guildId);
         if (!queue || queue.tracks.length === 0) return;
 
@@ -801,8 +814,8 @@ class MusicBot {
         const generation = queue.playbackGeneration;
 
         try {
-            // Create audio resource
-            const resource = await queue.createResource(track);
+            // Create audio resource (from the seek offset when one is pending)
+            const resource = await queue.createResource(track, startAt);
 
             // The player is still Idle while loading, so stop() emits no Idle
             // event; without this check the pending load would start playing
@@ -822,6 +835,14 @@ class MusicBot {
             queue.isPlaying = true;
             queue.isPaused = false;
             queue.startTime = Date.now();
+            queue.positionOffset = startAt;
+            queue.pauseTime = null;
+            if (seek?.paused) {
+                // Seeking a paused track must not resume it.
+                player.pause();
+                queue.isPaused = true;
+                queue.pauseTime = Date.now();
+            }
 
             // Announce song
             const announceSongs = queue.announceSongs ?? this.config.announceSongs;
@@ -835,7 +856,7 @@ class MusicBot {
                 botId: this.config.id,
                 guildId,
                 track,
-                position: 0
+                position: startAt
             });
 
             // Update stats
@@ -966,6 +987,9 @@ class MusicBot {
             return { success: false, message: 'Nothing is playing' };
         }
 
+        // A pending seek would replay the current track; a skip supersedes it.
+        if (this.seekRequests.delete(guildId)) this.skipAdvance.delete(guildId);
+
         // A user-initiated skip must advance even when single-track loop is on.
         this.forceAdvance.add(guildId);
         player.stop();
@@ -978,6 +1002,7 @@ class MusicBot {
      */
     stopPlayback(guildId) {
         this.forceAdvance.delete(guildId);
+        this.seekRequests.delete(guildId);
         const player = this.players.get(guildId);
         const queue = this.queues.get(guildId);
         
@@ -1013,12 +1038,36 @@ class MusicBot {
     }
 
     /**
-     * Seek to position
+     * Seek to position (seconds) in the current track.
+     * Restarts the stream at the offset; the Idle transition from stop()
+     * replays the same track instead of advancing the queue.
      */
     seek(guildId, position) {
-        // Note: Seeking requires restarting the stream at a specific position
-        // This is a simplified implementation
-        return { success: false, message: 'Seeking not yet implemented' };
+        const queue = this.queues.get(guildId);
+        const player = this.players.get(guildId);
+
+        if (!queue || !player || !queue.currentTrack || !queue.isPlaying) {
+            return { success: false, message: 'Nothing is playing' };
+        }
+
+        const seconds = Math.floor(Number(position));
+        if (!Number.isFinite(seconds) || seconds < 0) {
+            return { success: false, message: 'Invalid seek position' };
+        }
+
+        const duration = Number(queue.currentTrack.duration) || 0;
+        if (duration > 0 && seconds >= duration) {
+            return {
+                success: false,
+                message: `Position must be before the end of the track (${queue.currentTrack.durationFormatted || `${duration}s`})`
+            };
+        }
+
+        this.seekRequests.set(guildId, { position: seconds, paused: queue.isPaused });
+        this.skipAdvance.add(guildId);
+        player.stop();
+
+        return { success: true, message: `Seeking to ${seconds}s` };
     }
 
     /**

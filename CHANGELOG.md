@@ -59,6 +59,12 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- `/seek` and `!seek` now restart the current track at the requested position
+  instead of always failing with "Seeking not yet implemented". The stream is
+  restarted through yt-dlp's ffmpeg downloader with a `--download-sections`
+  range, the queue keeps the same track (the Idle transition replays it instead
+  of advancing), and the reported position starts at the seek target. Seeking a
+  paused track keeps it paused, and a skip during a pending seek still advances.
 - The documented and deployed Node versions now match the locked dependency
   graph. `package.json` and the lockfile root declare `>=22.12.0`, both
   Dockerfile stages use `node:22-bookworm-slim`, and the README badge and
