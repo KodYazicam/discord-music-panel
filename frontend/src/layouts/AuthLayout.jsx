@@ -7,7 +7,7 @@ function AuthLayout() {
     <div className="min-h-screen bg-discord-darker flex flex-col">
       <div className="flex-1 flex">
         {/* Left side - Branding */}
-        <div className="hidden lg:flex lg:w-1/2 bg-gradient-to-br from-discord-primary to-discord-fuchsia items-center justify-center p-12">
+        <div className="hidden lg:flex lg:w-1/2 bg-linear-to-br from-discord-primary to-discord-fuchsia items-center justify-center p-12">
           <div className="text-center">
             <div className="flex items-center justify-center mb-8">
               <div className="bg-white rounded-full p-6">

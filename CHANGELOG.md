@@ -40,6 +40,11 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- Migrated the dashboard from Tailwind CSS 3 to 4: the PostCSS plugin is now
+  `@tailwindcss/postcss`, the theme colors and animations live in a CSS-first
+  `@theme` block, and the removed v3 utilities (`bg-opacity-*`,
+  `bg-gradient-to-*`, `flex-shrink-*`) were replaced. `tailwind.config.js` is
+  retired. The set of generated utility classes is unchanged.
 - Docker Compose now includes an optional `bot` profile that runs the panel plus
   one standalone bot (`docker compose --profile bot up --build`). The bot keeps
   its own `bot-data` and `bot-logs` volumes so it never shares SQLite with the
