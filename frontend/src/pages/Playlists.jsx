@@ -5,87 +5,209 @@ import {
   Search,
   MoreVertical,
   Play,
-  Edit,
   Trash2,
   Music,
   Clock,
   X,
-  Save,
   Globe,
   Lock
 } from 'lucide-react'
+import { useBotStore } from '../stores/botStore'
+import { useMusicStore } from '../stores/musicStore'
+import {
+  listPlaylists,
+  createPlaylist,
+  deletePlaylist,
+  getPlaylist
+} from '../utils/api'
+
+function formatTotalDuration(seconds) {
+  const total = Math.floor(Number(seconds) || 0)
+  if (total <= 0) return '0m'
+  const hours = Math.floor(total / 3600)
+  const minutes = Math.floor((total % 3600) / 60)
+  return hours > 0
+    ? `${hours}h ${minutes.toString().padStart(2, '0')}m`
+    : `${minutes}m`
+}
+
+function normalizePlaylist(playlist, tracks = []) {
+  return {
+    ...playlist,
+    isPublic: Boolean(playlist.is_public),
+    trackCount: tracks.length,
+    totalDuration: formatTotalDuration(
+      tracks.reduce((total, track) => total + (Number(track.duration) || 0), 0)
+    )
+  }
+}
 
 function Playlists() {
-  const [playlists, setPlaylists] = useState([
-    {
-      id: 1,
-      name: 'My Favorites',
-      description: 'My favorite tracks',
-      trackCount: 25,
-      totalDuration: '1h 32m',
-      isPublic: false,
-      createdAt: '2024-01-15'
-    },
-    {
-      id: 2,
-      name: 'Chill Vibes',
-      description: 'Relaxing music collection',
-      trackCount: 42,
-      totalDuration: '2h 45m',
-      isPublic: true,
-      createdAt: '2024-01-10'
-    },
-    {
-      id: 3,
-      name: 'Party Mix',
-      description: 'Party tracks',
-      trackCount: 18,
-      totalDuration: '1h 05m',
-      isPublic: true,
-      createdAt: '2024-01-05'
-    }
-  ])
-
+  const [playlists, setPlaylists] = useState([])
+  const [isLoading, setIsLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
   const [searchTerm, setSearchTerm] = useState('')
   const [showCreateModal, setShowCreateModal] = useState(false)
   const [showDeleteModal, setShowDeleteModal] = useState(null)
   const [activeMenu, setActiveMenu] = useState(null)
-  const [editingPlaylist, setEditingPlaylist] = useState(null)
   const [newPlaylist, setNewPlaylist] = useState({
     name: '',
     description: '',
     isPublic: false
   })
+  const [isSaving, setIsSaving] = useState(false)
+  const [isDeleting, setIsDeleting] = useState(false)
 
-  const filteredPlaylists = playlists.filter(playlist =>
-    playlist.name.toLowerCase().includes(searchTerm.toLowerCase())
+  // Play target: a playlist is queued on the bot/server picked in the modal.
+  const [playTarget, setPlayTarget] = useState(null)
+  const [playBotId, setPlayBotId] = useState('')
+  const [playGuilds, setPlayGuilds] = useState([])
+  const [playGuildId, setPlayGuildId] = useState('')
+  const [isEnqueueing, setIsEnqueueing] = useState(false)
+
+  const { bots, fetchBots, fetchBotGuilds } = useBotStore()
+  const { addToQueue } = useMusicStore()
+
+  const loadPlaylists = async () => {
+    setIsLoading(true)
+    setError('')
+    try {
+      const rows = await listPlaylists()
+      const detailed = await Promise.all(
+        rows.map(async (playlist) => {
+          try {
+            const { tracks } = await getPlaylist(playlist.id)
+            return normalizePlaylist(playlist, tracks || [])
+          } catch {
+            return normalizePlaylist(playlist)
+          }
+        })
+      )
+      setPlaylists(detailed)
+    } catch (err) {
+      setError(err.response?.data?.error || 'Failed to load playlists')
+    } finally {
+      setIsLoading(false)
+    }
+  }
+
+  useEffect(() => {
+    loadPlaylists()
+  }, [])
+
+  useEffect(() => {
+    fetchBots()
+  }, [fetchBots])
+
+  useEffect(() => {
+    if (!playTarget || !playBotId) {
+      setPlayGuilds([])
+      setPlayGuildId('')
+      return
+    }
+
+    let cancelled = false
+    setPlayGuilds([])
+    setPlayGuildId('')
+
+    fetchBotGuilds(playBotId).then((result) => {
+      if (cancelled) return
+      const guilds = result.success && Array.isArray(result.guilds) ? result.guilds : []
+      setPlayGuilds(guilds)
+      const preferred = playTarget.guild_id
+        ? guilds.find((guild) => String(guild.id) === String(playTarget.guild_id))
+        : null
+      setPlayGuildId(preferred ? String(preferred.id) : (guilds[0] ? String(guilds[0].id) : ''))
+    })
+
+    return () => {
+      cancelled = true
+    }
+  }, [playTarget, playBotId, fetchBotGuilds])
+
+  const filteredPlaylists = playlists.filter((playlist) =>
+    (playlist.name || '').toLowerCase().includes(searchTerm.toLowerCase())
   )
 
-  const handleCreatePlaylist = (e) => {
+  const handleCreatePlaylist = async (e) => {
     e.preventDefault()
-    const playlist = {
-      id: Date.now(),
-      ...newPlaylist,
-      trackCount: 0,
-      totalDuration: '0m',
-      createdAt: new Date().toISOString().split('T')[0]
+    if (!newPlaylist.name.trim() || isSaving) return
+
+    setIsSaving(true)
+    setError('')
+    try {
+      await createPlaylist({
+        name: newPlaylist.name.trim(),
+        description: newPlaylist.description.trim(),
+        isPublic: newPlaylist.isPublic
+      })
+      setShowCreateModal(false)
+      setNewPlaylist({ name: '', description: '', isPublic: false })
+      await loadPlaylists()
+    } catch (err) {
+      setError(err.response?.data?.error || 'Failed to create playlist')
+    } finally {
+      setIsSaving(false)
     }
-    setPlaylists([...playlists, playlist])
-    setShowCreateModal(false)
-    setNewPlaylist({ name: '', description: '', isPublic: false })
   }
 
-  const handleEditPlaylist = (e) => {
-    e.preventDefault()
-    setPlaylists(playlists.map(p => 
-      p.id === editingPlaylist.id ? editingPlaylist : p
-    ))
-    setEditingPlaylist(null)
+  const handleDeletePlaylist = async (id) => {
+    if (isDeleting) return
+
+    setIsDeleting(true)
+    setError('')
+    try {
+      await deletePlaylist(id)
+      setPlaylists((current) => current.filter((playlist) => playlist.id !== id))
+      setShowDeleteModal(null)
+    } catch (err) {
+      setError(err.response?.data?.error || 'Failed to delete playlist')
+    } finally {
+      setIsDeleting(false)
+    }
   }
 
-  const handleDeletePlaylist = (id) => {
-    setPlaylists(playlists.filter(p => p.id !== id))
-    setShowDeleteModal(null)
+  const openPlayModal = (playlist) => {
+    setActiveMenu(null)
+    setNotice('')
+    setPlayTarget(playlist)
+
+    const knownBot = playlist.bot_id
+      ? bots.find((bot) => String(bot.id) === String(playlist.bot_id))
+      : null
+    const fallbackBot = bots.find((bot) => bot.status === 'online') || bots[0]
+    const targetBot = knownBot || fallbackBot
+    setPlayBotId(targetBot ? String(targetBot.id) : '')
+  }
+
+  const handlePlayPlaylist = async () => {
+    if (!playTarget || !playBotId || !playGuildId || isEnqueueing) return
+
+    setIsEnqueueing(true)
+    setError('')
+    setNotice('')
+    try {
+      const { tracks } = await getPlaylist(playTarget.id)
+      if (!tracks || tracks.length === 0) {
+        setError('This playlist has no tracks yet')
+        return
+      }
+
+      for (const track of tracks) {
+        const result = await addToQueue(playBotId, playGuildId, track.url)
+        if (!result.success) {
+          throw new Error(result.error || `Could not queue "${track.title}"`)
+        }
+      }
+
+      setNotice(`Added ${tracks.length} track${tracks.length === 1 ? '' : 's'} to the queue`)
+      setPlayTarget(null)
+    } catch (err) {
+      setError(err.response?.data?.error || err.message || 'Failed to play playlist')
+    } finally {
+      setIsEnqueueing(false)
+    }
   }
 
   return (
@@ -105,6 +227,18 @@ function Playlists() {
         </button>
       </div>
 
+      {error && (
+        <div className="p-3 bg-discord-red/10 border border-discord-red/30 rounded-md text-discord-red text-sm">
+          {error}
+        </div>
+      )}
+
+      {notice && (
+        <div className="p-3 bg-discord-green/10 border border-discord-green/30 rounded-md text-discord-green text-sm">
+          {notice}
+        </div>
+      )}
+
       {/* Search */}
       <div className="relative">
         <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-discord-muted" />
@@ -118,7 +252,20 @@ function Playlists() {
       </div>
 
       {/* Playlist List */}
-      {filteredPlaylists.length === 0 ? (
+      {isLoading ? (
+        <div className="flex items-center justify-center h-64">
+          <div className="animate-spin rounded-full h-12 w-12 border-4 border-discord-primary border-t-transparent"></div>
+        </div>
+      ) : error && playlists.length === 0 ? (
+        <div className="card text-center py-12">
+          <ListMusic className="w-16 h-16 text-discord-muted mx-auto mb-4" />
+          <h3 className="text-lg font-medium text-white mb-2">Could not load playlists</h3>
+          <p className="text-discord-muted mb-4">Check your connection and try again</p>
+          <button onClick={loadPlaylists} className="btn btn-primary">
+            Try Again
+          </button>
+        </div>
+      ) : filteredPlaylists.length === 0 ? (
         <div className="card text-center py-12">
           <ListMusic className="w-16 h-16 text-discord-muted mx-auto mb-4" />
           <h3 className="text-lg font-medium text-white mb-2">
@@ -151,30 +298,17 @@ function Playlists() {
 
                 {activeMenu === playlist.id && (
                   <>
-                    <div 
+                    <div
                       className="fixed inset-0 z-10"
                       onClick={() => setActiveMenu(null)}
                     />
                     <div className="absolute right-0 mt-1 w-48 bg-discord-darker rounded-md shadow-lg z-20 py-1">
                       <button
-                        onClick={() => {
-                          // Play playlist
-                          setActiveMenu(null)
-                        }}
+                        onClick={() => openPlayModal(playlist)}
                         className="w-full flex items-center gap-2 px-4 py-2 text-sm text-discord-text hover:bg-discord-lightest"
                       >
                         <Play className="w-4 h-4" />
                         Play
-                      </button>
-                      <button
-                        onClick={() => {
-                          setEditingPlaylist(playlist)
-                          setActiveMenu(null)
-                        }}
-                        className="w-full flex items-center gap-2 px-4 py-2 text-sm text-discord-text hover:bg-discord-lightest"
-                      >
-                        <Edit className="w-4 h-4" />
-                        Edit
                       </button>
                       <button
                         onClick={() => {
@@ -286,8 +420,8 @@ function Playlists() {
                 >
                   Cancel
                 </button>
-                <button type="submit" className="btn btn-primary flex-1">
-                  Create
+                <button type="submit" className="btn btn-primary flex-1" disabled={isSaving}>
+                  {isSaving ? 'Creating...' : 'Create'}
                 </button>
               </div>
             </form>
@@ -295,69 +429,79 @@ function Playlists() {
         </div>
       )}
 
-      {/* Edit Playlist Modal */}
-      {editingPlaylist && (
-        <div className="modal-overlay" onClick={() => setEditingPlaylist(null)}>
+      {/* Play Playlist Modal */}
+      {playTarget && (
+        <div className="modal-overlay" onClick={() => !isEnqueueing && setPlayTarget(null)}>
           <div className="modal-content" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between mb-4">
-              <h2 className="text-xl font-bold text-white">Edit Playlist</h2>
+              <h2 className="text-xl font-bold text-white">Play Playlist</h2>
               <button
-                onClick={() => setEditingPlaylist(null)}
+                onClick={() => setPlayTarget(null)}
+                disabled={isEnqueueing}
                 className="text-discord-muted hover:text-white"
               >
                 <X className="w-6 h-6" />
               </button>
             </div>
 
-            <form onSubmit={handleEditPlaylist} className="space-y-4">
-              <div>
-                <label className="label">Playlist Name</label>
-                <input
-                  type="text"
-                  value={editingPlaylist.name}
-                  onChange={(e) => setEditingPlaylist({ ...editingPlaylist, name: e.target.value })}
-                  className="input"
-                  required
-                />
-              </div>
+            <p className="text-discord-muted mb-4">
+              Queue <span className="text-discord-text">{playTarget.name}</span> on a bot and server.
+            </p>
 
-              <div>
-                <label className="label">Description</label>
-                <textarea
-                  value={editingPlaylist.description}
-                  onChange={(e) => setEditingPlaylist({ ...editingPlaylist, description: e.target.value })}
-                  className="input resize-none"
-                  rows={3}
-                />
-              </div>
-
-              <label className="flex items-center gap-3 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={editingPlaylist.isPublic}
-                  onChange={(e) => setEditingPlaylist({ ...editingPlaylist, isPublic: e.target.checked })}
-                  className="w-4 h-4 rounded border-discord-lightest"
-                />
+            {bots.length === 0 ? (
+              <p className="text-discord-muted">No bots available. Add a bot first.</p>
+            ) : (
+              <div className="space-y-4">
                 <div>
-                  <span className="text-discord-text">Public Playlist</span>
-                  <p className="text-xs text-discord-muted">Other users can see and use this playlist</p>
+                  <label className="label">Bot</label>
+                  <select
+                    value={playBotId}
+                    onChange={(e) => setPlayBotId(e.target.value)}
+                    className="input"
+                    disabled={isEnqueueing}
+                  >
+                    {bots.map((bot) => (
+                      <option key={bot.id} value={bot.id}>{bot.name}</option>
+                    ))}
+                  </select>
                 </div>
-              </label>
 
-              <div className="flex gap-3 pt-4">
-                <button
-                  type="button"
-                  onClick={() => setEditingPlaylist(null)}
-                  className="btn btn-secondary flex-1"
-                >
-                  Cancel
-                </button>
-                <button type="submit" className="btn btn-primary flex-1 flex items-center justify-center gap-2">
-                  <Save className="w-4 h-4" />
-                  Save
-                </button>
+                <div>
+                  <label className="label">Server</label>
+                  <select
+                    value={playGuildId}
+                    onChange={(e) => setPlayGuildId(e.target.value)}
+                    className="input"
+                    disabled={isEnqueueing || playGuilds.length === 0}
+                  >
+                    {playGuilds.length === 0 ? (
+                      <option value="">No servers available</option>
+                    ) : (
+                      playGuilds.map((guild) => (
+                        <option key={guild.id} value={guild.id}>{guild.name}</option>
+                      ))
+                    )}
+                  </select>
+                </div>
+
+                <div className="flex gap-3 pt-4">
+                  <button
+                    onClick={() => setPlayTarget(null)}
+                    disabled={isEnqueueing}
+                    className="btn btn-secondary flex-1"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    onClick={handlePlayPlaylist}
+                    disabled={!playGuildId || isEnqueueing}
+                    className="btn btn-primary flex-1"
+                  >
+                    {isEnqueueing ? 'Adding...' : 'Play'}
+                  </button>
+                </div>
               </div>
-            </form>
+            )}
           </div>
         </div>
       )}
@@ -380,8 +524,9 @@ function Playlists() {
               <button
                 onClick={() => handleDeletePlaylist(showDeleteModal)}
                 className="btn btn-danger flex-1"
+                disabled={isDeleting}
               >
-                Delete
+                {isDeleting ? 'Deleting...' : 'Delete'}
               </button>
             </div>
           </div>
