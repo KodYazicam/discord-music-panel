@@ -234,18 +234,30 @@ async function resolveQuery(query, limit = 1) {
     return entries.map(formatEntry).filter(Boolean).slice(0, Math.max(limit, 1));
 }
 
-function stream(url) {
+/**
+ * Build the yt-dlp arguments for an audio stream.
+ *
+ * A non-zero start uses --download-sections, the documented yt-dlp way to skip
+ * into a stream ("*<seconds>-inf" means "from here to the end"). It needs
+ * ffmpeg, which playback already requires.
+ */
+function buildStreamArgs(url, startSeconds = 0) {
     assertAllowedQuery(url);
-    const args = [
+    const offset = Math.floor(Number(startSeconds));
+    return [
         '-f', 'bestaudio[ext=webm]/bestaudio/best',
         '-o', '-',
         '--no-warnings',
         '--no-playlist',
+        ...(Number.isFinite(offset) && offset > 0 ? ['--download-sections', `*${offset}-inf`] : []),
         ...cookieArgs(),
         '--',
         url
     ];
-    const child = spawn(bin(), args, { stdio: ['ignore', 'pipe', 'pipe'] });
+}
+
+function stream(url, startSeconds = 0) {
+    const child = spawn(bin(), buildStreamArgs(url, startSeconds), { stdio: ['ignore', 'pipe', 'pipe'] });
     child.stderr.on('data', () => {});
     return child;
 }
@@ -253,6 +265,7 @@ function stream(url) {
 module.exports = {
     resolveQuery,
     stream,
+    buildStreamArgs,
     formatDuration,
     assertAllowedQuery,
     checkYtDlpHealth,

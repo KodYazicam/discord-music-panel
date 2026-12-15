@@ -40,6 +40,10 @@ class MusicQueue {
         this.currentResource = null;
         this.currentProcess = null;
 
+        // Seconds to skip into the current track on the next playback start.
+        // seek() sets it, startPlayback() consumes it once.
+        this.seekPosition = 0;
+
         // Bumped whenever the queue is cleared; a pending startPlayback()
         // compares it after loading a resource so it cannot resurrect a
         // stopped queue.
@@ -78,13 +82,15 @@ class MusicQueue {
 
     /**
      * Create audio resource from track
+     * @param {object} track
+     * @param {number} startSeconds - skip into the track (used by seek)
      */
-    async createResource(track) {
+    async createResource(track, startSeconds = 0) {
         try {
             if (this.currentProcess && !this.currentProcess.killed) {
                 this.currentProcess.kill('SIGKILL');
             }
-            const child = ytdlp.stream(track.url);
+            const child = ytdlp.stream(track.url, startSeconds);
             this.currentProcess = child;
             const resource = createAudioResource(child.stdout, {
                 inputType: StreamType.Arbitrary,
@@ -265,6 +271,7 @@ class MusicQueue {
         this.isPaused = false;
         this.startTime = null;
         this.pauseTime = null;
+        this.seekPosition = 0;
     }
 
     /**

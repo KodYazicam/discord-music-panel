@@ -303,6 +303,57 @@ test('pause and resume report failure when nothing is playing', (t) => {
     assert.equal(bot.resume(guildId).success, false);
 });
 
+test('seek restarts the current track at the requested offset', async (t) => {
+    const { bot, io, guildId, attachQueue, attachPlayer, attachConnection } = createHarness(t);
+    const track = makeTrack(1);
+    const queue = attachQueue([track]);
+    const player = attachPlayer();
+    attachConnection();
+
+    const starts = [];
+    queue.createResource = async (requested, startSeconds) => {
+        starts.push({ track: requested, startSeconds });
+        return createResource();
+    };
+
+    await bot.startPlayback(guildId);
+
+    const result = bot.seek(guildId, 30);
+    assert.equal(result.success, true);
+    assert.equal(queue.seekPosition, 30);
+    assert.equal(player.calls.stop, 1);
+
+    // @discordjs/voice emits Idle after stop(); the skipAdvance flag makes the
+    // handler replay the current track instead of advancing.
+    bot.handleTrackEnd(guildId);
+    await flush();
+
+    assert.equal(queue.currentTrack, track);
+    assert.deepEqual(queue.tracks, [track]);
+    assert.deepEqual(starts.map(entry => entry.startSeconds), [0, 30]);
+    assert.ok(queue.startTime <= Date.now() - 30000);
+
+    const trackStart = io.emitted.filter(event => event.name === 'music:trackStart').pop();
+    assert.equal(trackStart.payload.position, 30);
+});
+
+test('seek rejects a missing queue, invalid offsets, and positions past the end', (t) => {
+    const { bot, guildId, attachQueue, attachPlayer } = createHarness(t);
+    const queue = attachQueue([makeTrack(1)]);
+    const player = attachPlayer();
+
+    assert.deepEqual(bot.seek(guildId, 10), { success: false, message: 'Nothing is playing' });
+
+    queue.isPlaying = true;
+    queue.currentTrack = queue.tracks[0];
+
+    assert.equal(bot.seek(guildId, -1).success, false);
+    assert.equal(bot.seek(guildId, NaN).success, false);
+    assert.equal(bot.seek(guildId, 60).success, false);
+    assert.equal(player.calls.stop, 0);
+    assert.equal(queue.seekPosition, 0);
+});
+
 test('skip stops the player without clearing the queue', (t) => {
     const { bot, guildId, attachQueue, attachPlayer } = createHarness(t);
     const track = makeTrack(1);

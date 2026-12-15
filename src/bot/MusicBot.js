@@ -799,10 +799,14 @@ class MusicBot {
         // Snapshot the queue state so a /stop (or a disconnect) that runs while
         // the resource is loading cannot be undone when the load resolves.
         const generation = queue.playbackGeneration;
+        // A seek restarts the current track at an offset; consume it once so a
+        // later natural track start is not shifted too.
+        const seekPosition = queue.seekPosition > 0 ? queue.seekPosition : 0;
+        queue.seekPosition = 0;
 
         try {
             // Create audio resource
-            const resource = await queue.createResource(track);
+            const resource = await queue.createResource(track, seekPosition);
 
             // The player is still Idle while loading, so stop() emits no Idle
             // event; without this check the pending load would start playing
@@ -821,7 +825,9 @@ class MusicBot {
             player.play(resource);
             queue.isPlaying = true;
             queue.isPaused = false;
-            queue.startTime = Date.now();
+            // getPosition() derives the elapsed time from startTime, so a
+            // resumed-at-offset stream must look like it began in the past.
+            queue.startTime = Date.now() - seekPosition * 1000;
 
             // Announce song
             const announceSongs = queue.announceSongs ?? this.config.announceSongs;
@@ -835,7 +841,7 @@ class MusicBot {
                 botId: this.config.id,
                 guildId,
                 track,
-                position: 0
+                position: seekPosition
             });
 
             // Update stats
@@ -1013,12 +1019,39 @@ class MusicBot {
     }
 
     /**
-     * Seek to position
+     * Seek to position (seconds) in the current track.
+     *
+     * The stream is restarted at the requested offset: the queue remembers the
+     * offset, the player is stopped, and the Idle handler replays the current
+     * track instead of advancing (skipAdvance).
      */
     seek(guildId, position) {
-        // Note: Seeking requires restarting the stream at a specific position
-        // This is a simplified implementation
-        return { success: false, message: 'Seeking not yet implemented' };
+        const queue = this.queues.get(guildId);
+        const player = this.players.get(guildId);
+
+        if (!queue || !player || !queue.currentTrack || !queue.isPlaying) {
+            return { success: false, message: 'Nothing is playing' };
+        }
+
+        const seconds = Number(position);
+        if (!Number.isFinite(seconds) || seconds < 0) {
+            return { success: false, message: 'Invalid seek position' };
+        }
+
+        const offset = Math.floor(seconds);
+        const duration = Number(queue.currentTrack.duration) || 0;
+        if (duration > 0 && offset >= duration) {
+            const limit = queue.currentTrack.durationFormatted || `${duration}s`;
+            return { success: false, message: `Position must be before the track ends (${limit})` };
+        }
+
+        queue.seekPosition = offset;
+        // The Idle event must start the current track at the offset, not
+        // advance to the next one.
+        this.skipAdvance.add(guildId);
+        player.stop();
+
+        return { success: true, message: `Seeking to ${offset}s` };
     }
 
     /**
